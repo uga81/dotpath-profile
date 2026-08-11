@@ -1,0 +1,7 @@
+# Local bin directories used by .profile and bin/path-doctor.
+# One plain path per line; $HOME is expanded by both tools.
+dirs:
+  - $HOME/.local/bin
+  - $HOME/bin
+  - /usr/local/bin
+  - /opt/homebrew/bin
