@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: path-doctor [--config PATH] [--json] [--strict]
+
+Check directories listed in a YAML file against PATH.
+Exit 0 when every directory exists, 1 under --strict when one is missing,
+and 2 for bad arguments or an unreadable config.
+EOF
+}
+
+config=${PATH_CONFIG:-config/path.yaml}
+json=0
+strict=0
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --config)
+            [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            config=$2
+            shift 2
+            ;;
+        --json)
+            json=1
+            shift
+            ;;
+        --strict)
+            strict=1
+            shift
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+[ -r "$config" ] || { printf 'path-doctor: cannot read %s\n' "$config" >&2; exit 2; }
+
+expand_dir() {
+    local dir=$1
+    case "$dir" in
+        '$HOME/'*) dir="$HOME/${dir#\$HOME/}" ;;
+    esac
+    printf '%s\n' "$dir"
+}
+
+on_path() {
+    case ":${PATH}:" in
+        *":$1:"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+status=0
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        "- "*)
+            dir=$(expand_dir "${line#- }")
+            exists=false
+            if [ -d "$dir" ]; then
+                exists=true
+            fi
+            present=false
+            if on_path "$dir"; then
+                present=true
+            fi
+            if [ "$json" -eq 1 ]; then
+                printf '{"dir":"%s","exists":%s,"on_path":%s}\n' "$dir" "$exists" "$present"
+            else
+                if [ "$exists" = true ]; then
+                    printf 'ok      %s\n' "$dir"
+                else
+                    printf 'missing %s\n' "$dir"
+                    if [ "$strict" -eq 1 ]; then
+                        status=1
+                    fi
+                fi
+            fi
+            ;;
+    esac
+done < "$config"
+
+exit "$status"
